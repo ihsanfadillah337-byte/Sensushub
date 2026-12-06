@@ -96,7 +96,7 @@ function normalizeKibLabel(raw: string | null | undefined): string {
   const s = String(raw ?? "").trim();
   if (!s) return KIB_FALLBACK;
   const lower = s.toLowerCase();
-  const containsLainnya = lower.includes("aset lainnya") || lower.includes("ekstrakomptabel");
+  const containsLainnya = lower.includes("aset lainnya") || lower.includes("ekstrakomptabel") || lower.includes("aset lain-lain");
   // Pengecualian lebih dulu: label "Aset Lainnya"/"Ekstrakomptabel" TANPA awalan kode 01/02/03/05
   // (mis. "04 - Aset Lainnya") dipastikan KIB Lainnya — bukan KIB D (Jalan/Irigasi/Jaringan).
   const startsWithOtherKibCode = /^\s*0[1235]/.test(s);

@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
 import { cekDuplikasiReklasifikasi, validasiKelengkapanDokumenDanFoto, validasiMasaManfaatBatch } from "@/lib/reklasifikasiValidation";
-import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle, CheckCircle2, Wrench, Users, ClipboardCheck,
@@ -31,10 +30,6 @@ import { Label } from "@/components/ui/label";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Package, Scale, Send, Clock } from "lucide-react";
 import { toast } from "sonner";
 
@@ -70,7 +65,6 @@ export default function PapanRekonsiliasi() {
   const [isResolving, setIsResolving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isBatching, setIsBatching] = useState(false);
-  const [confirmBatchOpen, setConfirmBatchOpen] = useState(false);
 
   // Fetch assets with joined reports and audits
   const { data: assets = [], isLoading } = useQuery({
@@ -364,300 +358,58 @@ export default function PapanRekonsiliasi() {
     }
   };
 
-  // ─── BATCH: Ajukan Semua draft_pengajuan ke BKAD (Dual-Approval Step 2) ───
-  const handleAjukanKeBKAD = async () => {
+  // ─── FINALISASI: Lanjut Buat BA & Surat Pernyataan ───
+  // Menggantikan pengiriman langsung ke BKAD. Aset dalam buffer Finalisasi divalidasi
+  // lebih dulu, lalu operator diarahkan ke halaman pembuatan Berita Acara & Surat
+  // Pernyataan (PengajuanSuratPage) yang menjadi pintu resmi penerbitan & arsip dokumen.
+  const handleLanjutBuatBA = async () => {
     if (draftPengajuanItems.length === 0) return;
-
-    // Guard penolakan duplikasi reklasifikasi: pastikan tidak ada aset yang
-    // sudah terikat pada pengajuan aktif (menunggu_bkad) / sudah disetujui.
-    for (const item of draftPengajuanItems) {
-      const dupCheck = await cekDuplikasiReklasifikasi(item.assetId, companyId, "batch");
-      if (dupCheck.isDuplicate) {
-        toast.error(dupCheck.reason);
-        return;
-      }
-    }
-
-    // Skenario 3 — Validasi kelengkapan dokumen & bukti foto fisik.
-    // Periksa SELURUH aset sekaligus (tidak berhenti di error pertama) agar
-    // operator tahu daftar lengkap aset yang belum memenuhi syarat.
-    const kelengkapan = await validasiKelengkapanDokumenDanFoto(draftPengajuanItems, companyId);
-    if (!kelengkapan.valid) {
-      const rincian = kelengkapan.errors
-        .slice(0, 5)
-        .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
-        .join("\n");
-      const more = kelengkapan.errors.length > 5 ? `\n...dan ${kelengkapan.errors.length - 5} aset lainnya.` : "";
-      toast.error(`${kelengkapan.errors.length} aset belum memenuhi syarat foto:\n${rincian}${more}`, { duration: 7000 });
-      return;
-    }
-
-    // Skenario 4 — Validasi Masa Manfaat (Permendagri 47/2021) untuk SELURUH baris
-    // sebelum bundel dikirim ke BKAD. Aset dengan sisa masa manfaat > 0 ditolak.
-    const masaBatch = validasiMasaManfaatBatch(draftPengajuanItems);
-    if (!masaBatch.valid) {
-      const rincian = masaBatch.errors
-        .slice(0, 5)
-        .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
-        .join("\n");
-      const more = masaBatch.errors.length > 5 ? `\n...dan ${masaBatch.errors.length - 5} aset lainnya.` : "";
-      toast.error(`${masaBatch.errors.length} aset masih memiliki sisa masa manfaat:\n${rincian}${more}`, { duration: 8000 });
-      return;
-    }
 
     setIsBatching(true);
     try {
-      const ids = draftPengajuanItems.map((item) => item.assetId);
-      const today = new Date();
-      const tanggalSurat = today.toISOString().split("T")[0];
-      const nomorSuratAuto = `REKON-BKAD/${tanggalSurat.replace(/-/g, "/")}/${Math.floor(Math.random() * 900 + 100)}`;
-
-      const kodeBarangList: string[] = [];
-      let totalNilai = 0;
-      const assetSnapshot: any[] = [];
-      const kibSet = new Set<string>();
-
+      // Guard penolakan duplikasi reklasifikasi: pastikan tidak ada aset yang
+      // sudah terikat pada pengajuan aktif (menunggu verifikasi) / sudah disetujui.
       for (const item of draftPengajuanItems) {
-        const asset = item.assetData || {};
-        const cd = (asset.custom_data as Record<string, any>) || {};
-
-        const nilaiRaw =
-          cd["Nilai Aset"] ??
-          asset.nilai_perolehan ??
-          asset.harga ??
-          cd["Nilai Perolehan"] ??
-          cd["Harga"] ??
-          cd["nilai_perolehan"] ??
-          0;
-        let nilaiAngka = 0;
-        if (typeof nilaiRaw === "number") {
-          nilaiAngka = nilaiRaw;
-        } else if (nilaiRaw !== null && nilaiRaw !== undefined && String(nilaiRaw).trim() !== "") {
-          const cleaned = String(nilaiRaw).split(",")[0].replace(/[^0-9]/g, "");
-          nilaiAngka = cleaned ? (Number(cleaned) || 0) : 0;
+        const dupCheck = await cekDuplikasiReklasifikasi(item.assetId, companyId, "batch");
+        if (dupCheck.isDuplicate) {
+          toast.error(dupCheck.reason);
+          return;
         }
-        totalNilai += nilaiAngka;
-
-        const assetKib = asset.kib || cd["KIB"] || cd["kib"] || "";
-        if (assetKib) kibSet.add(String(assetKib));
-
-        const masterKondisi = cd["Kondisi"] ?? "";
-        const rekonRekomendasi = cd.rekon_rekomendasi || cd.status_usulan || "Usul Perbaikan";
-
-        kodeBarangList.push(item.kodeAset);
-
-        const _cdGet = (keys: string[], fallback = "-") => {
-          for (const k of keys) {
-            if (cd[k] !== null && cd[k] !== undefined && String(cd[k]).trim() !== "") {
-              return String(cd[k]);
-            }
-          }
-          return fallback;
-        };
-
-        const spesifikasi = _cdGet(["Spesifikasi Nama Barang", "spesifikasi", "Spesifikasi", "Spesifikasi Barang"]);
-        const merek = _cdGet(["Merek/Type", "merek", "Merek", "Type", "Tipe", "Merek / Type"]);
-        const bahan = _cdGet(["Bahan", "bahan"]);
-        const lokasi =
-          (asset.lokasi_ruangan && String(asset.lokasi_ruangan).trim()) ||
-          _cdGet(["Lokasi", "Lokasi Ruangan", "lokasi", "lokasi_ruangan", "Ruangan"], "-");
-        const nopol = _cdGet(["Nomor Polisi", "nopol", "nomor_polisi", "No. Polisi", "No Polisi"]);
-        const metodePerolehan = _cdGet([
-          "Metode Perolehan",
-          "metode_perolehan",
-          "Cara Perolehan",
-          "Perolehan",
-          "Sumber Perolehan",
-        ]);
-        const bidangPengguna = _cdGet([
-          "Bidang Pengguna",
-          "bidang_pengguna",
-          "Pengguna",
-          "Bidang",
-          "Unit Pengguna",
-        ]);
-        const keterangan =
-          (item.deskripsi && String(item.deskripsi).trim() !== "" ? String(item.deskripsi) : "") ||
-          _cdGet(["Keterangan", "keterangan", "Catatan", "catatan"]);
-        // Prioritaskan kondisi temuan aktual (item.kondisi, mis. "Rusak Berat")
-        // dibanding nilai "Baik" yang tertinggal di master custom_data.
-        const itemKondisi = String(item.kondisi || "").trim();
-        const kondisiAkhir =
-          itemKondisi && itemKondisi !== "Baik" && itemKondisi !== "—"
-            ? itemKondisi
-            : masterKondisi || item.kondisi || "-";
-        const fotoUrl = String(item.fotoUrl || cd.foto_url || cd.image_url || "").trim() || undefined;
-        const nilaiAsetDisplay =
-          cd["Nilai Aset"] ?? cd["Nilai Perolehan"] ?? asset.nilai_perolehan ?? asset.harga ?? nilaiAngka;
-
-        // Atribut tambahan untuk tabel PDF BA/SP (No. Reg, Tahun, rincian KIB 02).
-        const nomorRegister = getNomorRegister(asset);
-        const tahunPerolehan = getTahunPerolehan(asset);
-        const kib02 = getAtributKib02(asset);
-        // Masa Manfaat (tahun) — dibawa ke snapshot/data_otorisasi untuk validasi & audit.
-        const masaManfaatVal =
-          cd["Masa Manfaat"] ?? cd["Umur Ekonomis"] ?? cd["masa_manfaat"] ?? cd["umur_ekonomis"];
-        const masaManfaatSnapshot =
-          masaManfaatVal !== null && masaManfaatVal !== undefined && String(masaManfaatVal).trim() !== ""
-            ? masaManfaatVal
-            : undefined;
-
-        assetSnapshot.push({
-          ...cd,
-          id: item.assetId,
-          asset_id: item.assetId,
-          kode_barang: item.kodeAset,
-          kode_aset: item.kodeAset,
-          nama_barang: item.namaAset,
-          nama_aset: item.namaAset,
-          kib: assetKib,
-          kondisi_awal: item.kondisi,
-          Kondisi: kondisiAkhir,
-          kondisi: kondisiAkhir,
-          rekon_rekomendasi: rekonRekomendasi,
-          rekomendasi: rekonRekomendasi,
-          sumber: item.source,
-          sumber_verifikasi: "super_admin / Pengurus Barang",
-          nilai_perolehan: nilaiAngka,
-          "Nilai Aset": nilaiAngka,
-          "Nilai Perolehan": nilaiAngka,
-          "Spesifikasi Nama Barang": spesifikasi,
-          spesifikasi,
-          "Merek/Type": merek,
-          merek,
-          Bahan: bahan,
-          bahan,
-          Lokasi: lokasi,
-          lokasi_ruangan: asset.lokasi_ruangan || lokasi,
-          "Nomor Polisi": nopol,
-          nopol,
-          nomor_polisi: nopol,
-          "Metode Perolehan": metodePerolehan,
-          metode_perolehan: metodePerolehan,
-          "Bidang Pengguna": bidangPengguna,
-          bidang_pengguna: bidangPengguna,
-          Keterangan: keterangan,
-          keterangan,
-          catatan: item.deskripsi || "",
-          foto_url: fotoUrl,
-          fotoUrl,
-          no_register: nomorRegister,
-          "Nomor Register": nomorRegister,
-          nomor_register: nomorRegister,
-          tahun_perolehan: tahunPerolehan,
-          "Tahun Perolehan": tahunPerolehan,
-          no_rangka: kib02.noRangka,
-          no_mesin: kib02.noMesin,
-          no_bpkb: kib02.noBpkb,
-          ...(masaManfaatSnapshot !== undefined
-            ? { "Masa Manfaat": masaManfaatSnapshot, masa_manfaat: masaManfaatSnapshot }
-            : {}),
-          assetData: {
-            ...cd,
-            nama_barang: item.namaAset,
-            nama_aset: item.namaAset,
-            kode_aset: item.kodeAset,
-            kib: assetKib,
-            nilai_perolehan: nilaiAngka,
-            "Nilai Aset": nilaiAngka,
-            Kondisi: kondisiAkhir,
-            "Spesifikasi Nama Barang": spesifikasi,
-            "Merek/Type": merek,
-            Bahan: bahan,
-            Lokasi: lokasi,
-            "Nomor Polisi": nopol,
-            "Metode Perolehan": metodePerolehan,
-            "Bidang Pengguna": bidangPengguna,
-            Keterangan: keterangan,
-            foto_url: fotoUrl,
-            fotoUrl,
-            no_register: nomorRegister,
-            "Nomor Register": nomorRegister,
-            tahun_perolehan: tahunPerolehan,
-            "Tahun Perolehan": tahunPerolehan,
-            no_rangka: kib02.noRangka,
-            no_mesin: kib02.noMesin,
-            no_bpkb: kib02.noBpkb,
-            ...(masaManfaatSnapshot !== undefined
-              ? { "Masa Manfaat": masaManfaatSnapshot, masa_manfaat: masaManfaatSnapshot }
-              : {}),
-          },
-        });
       }
 
-      const jenisKibFinal =
-        kibSet.size === 1
-          ? Array.from(kibSet)[0]
-          : kibSet.size > 1
-          ? `Campuran: ${Array.from(kibSet).join(", ")}`
-          : "Campuran (Hasil Rekonsiliasi)";
-
-      // 1. Buat entry document_archives dengan status_approval = menunggu_bkad
-      //    Perhatikan: data_otorisasi ISI ARRAY (bukan {aset_detail}), biar kompatibel dengan
-      //    extractAssetKodeBarangAndRekomendasi di VerifikasiBKAD dan detailAsetList
-      const { error: arcErr, data: newArc } = await supabase
-        .from("document_archives")
-        .insert({
-          company_id: companyId!,
-          nomor_surat: nomorSuratAuto,
-          tanggal_surat: tanggalSurat,
-          jenis_kib: jenisKibFinal,
-          total_aset: draftPengajuanItems.length,
-          total_nilai: totalNilai,
-          kode_barang_list: kodeBarangList as any,
-          tembusan: [] as any,
-          data_otorisasi: assetSnapshot as any,
-          status: "Menunggu Persetujuan BKAD",
-          status_approval: "menunggu_bkad",
-        })
-        .select("id")
-        .maybeSingle();
-      if (arcErr) throw arcErr;
-
-      // 2. Bulk UPDATE: status_rekon menjadi menunggu_bkad pada SEMUA aset di buffer
-      //    dan simpan referensi ke document_archives
-      const updates = draftPengajuanItems.map((item) => {
-        const cd = (item.assetData.custom_data as Record<string, any>) || {};
-        return supabase
-          .from("assets")
-          .update({
-            custom_data: {
-              ...cd,
-              status_rekon: "menunggu_bkad",
-              rekon_diajukan_at: today.toISOString(),
-              rekon_document_archive_id: newArc?.id || null,
-              status_usulan: cd.rekon_rekomendasi || cd.status_usulan || "Usul Perbaikan",
-            },
-          })
-          .eq("id", item.assetId);
-      });
-
-      const results = await Promise.all(updates);
-      const firstErr = results.find((r) => r.error);
-      if (firstErr?.error) throw firstErr.error;
-
-      // 3. Tutup semua asset_reports terkait (status ke Selesai, karena sudah masuk alur BKAD)
-      const reportIds = draftPengajuanItems.filter((i) => i.reportId).map((i) => i.reportId!);
-      if (reportIds.length > 0) {
-        await supabase
-          .from("asset_reports")
-          .update({ status: "Selesai", catatan_admin: "Otomatis: Diajukan ke BKAD via Batch Rekonsiliasi" } as any)
-          .in("id", reportIds);
+      // Skenario 3 — Validasi kelengkapan dokumen & bukti foto fisik.
+      // Periksa SELURUH aset sekaligus (tidak berhenti di error pertama) agar
+      // operator tahu daftar lengkap aset yang belum memenuhi syarat.
+      const kelengkapan = await validasiKelengkapanDokumenDanFoto(draftPengajuanItems, companyId);
+      if (!kelengkapan.valid) {
+        const rincian = kelengkapan.errors
+          .slice(0, 5)
+          .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
+          .join("\n");
+        const more = kelengkapan.errors.length > 5 ? `\n...dan ${kelengkapan.errors.length - 5} aset lainnya.` : "";
+        toast.error(`${kelengkapan.errors.length} aset belum memenuhi syarat foto:\n${rincian}${more}`, { duration: 7000 });
+        return;
       }
 
-      await queryClient.invalidateQueries({ queryKey: ["rekon-assets-joined"] });
-      queryClient.invalidateQueries({ queryKey: ["document-archives"] });
-      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      // Skenario 4 — Validasi Masa Manfaat (Permendagri 47/2021) untuk SELURUH baris.
+      // Aset dengan sisa masa manfaat > 0 tidak boleh direklasifikasi ke Aset Lainnya.
+      const masaBatch = validasiMasaManfaatBatch(draftPengajuanItems);
+      if (!masaBatch.valid) {
+        const rincian = masaBatch.errors
+          .slice(0, 5)
+          .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
+          .join("\n");
+        const more = masaBatch.errors.length > 5 ? `\n...dan ${masaBatch.errors.length - 5} aset lainnya.` : "";
+        toast.error(`${masaBatch.errors.length} aset masih memiliki sisa masa manfaat:\n${rincian}${more}`, { duration: 8000 });
+        return;
+      }
 
-      toast.success(
-        `${draftPengajuanItems.length} aset berhasil diajukan ke BKAD (No. ${nomorSuratAuto}).`,
-        { description: "Staf BKAD dapat meninjau dan menyetujui di halaman Persetujuan." }
-      );
-      setActiveTab("anomali");
-      setConfirmBatchOpen(false);
+      // Seluruh validasi lolos → arahkan ke halaman pembuatan BA & Surat Pernyataan.
+      toast.success("Validasi lolos. Lanjut ke pembuatan Berita Acara & Surat Pernyataan.");
+      navigate("/dashboard/pengajuan-surat");
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || "Gagal mengajukan batch ke BKAD.");
+      toast.error(err.message || "Gagal melanjutkan ke pembuatan BA & Surat Pernyataan.");
     } finally {
       setIsBatching(false);
     }
@@ -841,7 +593,7 @@ export default function PapanRekonsiliasi() {
                   <h3 className="text-lg font-semibold text-gray-900 mb-2">Tidak ada laporan anomali saat ini.</h3>
                   <p className="text-xs text-gray-500 max-w-md">
                     Belum ada anomali yang perlu ditindaklanjuti. Data rekonsiliasi antara laporan publik,
-                    temuan sensus, dan data master SIMDA sudah selaras.
+                    temuan sensus, dan data master sistem sudah selaras.
                   </p>
                   <div className="flex items-center gap-2 mt-5">
                     <Shield className="h-4 w-4 text-gray-400" />
@@ -1130,7 +882,7 @@ export default function PapanRekonsiliasi() {
                     </div>
                   </div>
                   <Button
-                    onClick={() => setConfirmBatchOpen(true)}
+                    onClick={handleLanjutBuatBA}
                     disabled={isBatching}
                     className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shrink-0 sm:self-end"
                   >
@@ -1139,7 +891,7 @@ export default function PapanRekonsiliasi() {
                     ) : (
                       <Send className="h-4 w-4" />
                     )}
-                    Ajukan ke BKAD ({draftPengajuanItems.length})
+                    Lanjut Buat BA & Surat Pernyataan ({draftPengajuanItems.length})
                   </Button>
                 </div>
 
@@ -1148,11 +900,12 @@ export default function PapanRekonsiliasi() {
                   <Shield className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                   <div className="text-xs sm:text-sm text-blue-800 leading-relaxed">
                     <span className="font-semibold">Dual-Approval Workflow:</span> Aset di bawah ini telah diverifikasi
-                    oleh <span className="font-semibold">Pengurus Barang (super_admin)</span>. Menekan tombol{" "}
-                    <span className="font-semibold">"Ajukan ke BKAD"</span> akan mengirim SEMUA aset ini secara massal
-                    ke <span className="font-semibold">Pengelola Barang (staf_bkad)</span> untuk persetujuan digital,
-                    dan membuat catatan otomatis di <span className="font-mono text-[11px]">document_archives</span>
-                    dengan status <span className="font-mono text-[11px]">menunggu_bkad</span>.
+                    oleh <span className="font-semibold">Pengurus Barang Pengguna</span>. Menekan tombol{" "}
+                    <span className="font-semibold">"Lanjut Buat BA &amp; Surat Pernyataan"</span> akan memvalidasi
+                    seluruh aset dalam buffer, lalu mengarahkan Anda ke halaman pembuatan{" "}
+                    <span className="font-semibold">Berita Acara &amp; Surat Pernyataan</span>. Dokumen resmi tersebut
+                    kemudian diajukan ke <span className="font-semibold">Pengurus Barang Pengelola</span> untuk
+                    verifikasi.
                   </div>
                 </div>
 
@@ -1355,7 +1108,7 @@ export default function PapanRekonsiliasi() {
                       selain "Layak Pakai" akan memasukkan aset ke{" "}
                       <span className="font-medium">Buffer Finalisasi Rekon</span> (draft_pengajuan).
                       Aset yang terkumpul dapat diajukan <span className="font-medium">SEKALIGUS</span>{" "}
-                      secara digital ke <span className="font-medium">staf_bkad</span>.
+                      secara digital ke <span className="font-medium">Pengurus Barang Pengelola</span>.
                     </p>
                   </div>
                 </div>
@@ -1372,54 +1125,6 @@ export default function PapanRekonsiliasi() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-
-        {/* ─── Konfirmasi Batch Ajukan ke BKAD ─── */}
-        <AlertDialog open={confirmBatchOpen} onOpenChange={setConfirmBatchOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle className="flex items-center gap-2">
-                <Send className="h-5 w-5 text-primary" />
-                Ajukan {draftPengajuanItems.length} Aset ke BKAD?
-              </AlertDialogTitle>
-              <AlertDialogDescription className="leading-relaxed text-sm">
-                Anda akan menjalankan <span className="font-semibold text-foreground">mutasi massal</span>{" "}
-                untuk <span className="font-semibold">{draftPengajuanItems.length} aset</span> dalam
-                buffer Finalisasi Rekon:
-                <ul className="list-disc list-inside mt-2 space-y-1 text-[13px] pl-1">
-                  <li>
-                    Status aset berubah dari <span className="font-mono bg-muted px-1 rounded text-[12px]">draft_pengajuan</span> →{" "}
-                    <span className="font-mono bg-warning/15 text-warning px-1 rounded text-[12px]">menunggu_bkad</span>
-                  </li>
-                  <li>
-                    Entri baru dibuat di <span className="font-mono bg-muted px-1 rounded text-[12px]">document_archives</span>{" "}
-                    dengan <span className="font-mono bg-muted px-1 rounded text-[12px]">status_approval = menunggu_bkad</span>
-                  </li>
-                  <li>
-                    <span className="font-semibold">Staf BKAD (Pengelola Barang)</span> dapat meninjau & menyetujui
-                    secara digital di halaman Persetujuan
-                  </li>
-                </ul>
-                <br />
-                Pastikan semua aset telah diverifikasi sebelum dilanjutkan. Tindakan ini memicu
-                <span className="font-semibold"> langkah ke-2 dari Dual-Approval Workflow</span>.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isBatching}>Batal</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleAjukanKeBKAD();
-                }}
-                disabled={isBatching}
-                className="bg-blue-600 hover:bg-blue-700 text-white"
-              >
-                {isBatching && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-                Ya, Ajukan Semua ke BKAD
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </div>
     </TooltipProvider>
   );

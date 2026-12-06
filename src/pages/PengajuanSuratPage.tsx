@@ -849,9 +849,9 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
 
       // Validasi kelengkapan metadata otorisasi sebelum generate PDF.
       if (!nomorSurat.trim()) { toast.error("Nomor Surat wajib diisi sebelum menerbitkan Berita Acara."); return; }
-      if (!namaKadis.trim()) { toast.error("Nama Kepala Dinas wajib diisi."); return; }
-      if (!nipKadis.trim()) { toast.error("NIP Kepala Dinas wajib diisi."); return; }
-      if (!jabatanKadis.trim()) { toast.error("Jabatan Kepala Dinas wajib diisi."); return; }
+      if (!namaKadis.trim()) { toast.error("Nama Kepala Badan wajib diisi."); return; }
+      if (!nipKadis.trim()) { toast.error("NIP Kepala Badan wajib diisi."); return; }
+      if (!jabatanKadis.trim()) { toast.error("Jabatan Kepala Badan wajib diisi."); return; }
       const anggotaValid = timPemeriksa.filter((t) => (t.nama || "").trim()).length;
       if (anggotaValid === 0) { toast.error("Minimal 1 anggota Tim Pemeriksa dengan nama terisi wajib dilampirkan."); return; }
 
@@ -1011,7 +1011,7 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">Nomor Surat <span className="text-destructive">*</span></Label>
-                <Input placeholder="Contoh: 028/1274/Dinperkim" value={nomorSurat} onChange={e => setNomorSurat(e.target.value)} />
+                <Input placeholder="Contoh: 000.2.5/014/BKAD/2026" value={nomorSurat} onChange={e => setNomorSurat(e.target.value)} />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">Tanggal Surat <span className="text-destructive">*</span></Label>
@@ -1023,15 +1023,15 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
               <Input type="date" value={tglPenelusuran} onChange={e => setTglPenelusuran(e.target.value)} />
             </div>
             <div className="rounded-md border border-gray-200 p-4 space-y-3 bg-gray-50">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Data Otorisasi (Kepala Dinas)</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Data Otorisasi (Kepala Badan)</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">Nama Lengkap <span className="text-destructive">*</span></Label>
-                  <Input placeholder="Nama Kepala Dinas" value={namaKadis} onChange={e => setNamaKadis(e.target.value)} />
+                  <Input placeholder="Nama Kepala Badan" value={namaKadis} onChange={e => setNamaKadis(e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">NIP <span className="text-destructive">*</span></Label>
-                  <Input placeholder="NIP Kepala Dinas" value={nipKadis} onChange={e => setNipKadis(e.target.value)} />
+                  <Input placeholder="NIP Kepala Badan" value={nipKadis} onChange={e => setNipKadis(e.target.value)} />
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -1402,7 +1402,7 @@ function ReprintDialog({ arc, onClose, tenantSettings }: { arc: any; onClose: ()
           <p><strong>Jenis KIB:</strong> {arc.jenis_kib || "—"}</p>
           <p><strong>Jumlah Aset:</strong> {jumlahAsetDisplay} item</p>
           <p><strong>Total Nilai:</strong> Rp {totalNilaiDisplay.toLocaleString("id-ID")}</p>
-          <p><strong>Kepala Dinas:</strong> {ot.nama || "—"} (NIP. {ot.nip || "—"})</p>
+          <p><strong>Kepala Badan:</strong> {ot.nama || "—"} (NIP. {ot.nip || "—"})</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-border">
           <Button variant="outline" onClick={() => openDraft("BA")} disabled={previewing !== ""} className="gap-1.5">

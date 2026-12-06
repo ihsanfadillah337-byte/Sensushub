@@ -395,7 +395,7 @@ export default function VerifikasiBKAD() {
             .update({
               custom_data: cd,
               kib: "04 - Aset Lainnya",
-              kategori: "Aset Lain-lain",
+              kategori: "Aset Lainnya",
             } as any)
             .eq("id", row.id)
             .then((r) => {

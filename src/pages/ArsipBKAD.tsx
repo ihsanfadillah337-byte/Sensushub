@@ -83,7 +83,7 @@ function normalizeKibLabel(raw: string | null | undefined): string {
   const s = String(raw ?? "").trim();
   if (!s) return "KIB Lainnya";
   const lower = s.toLowerCase();
-  const containsLainnya = lower.includes("aset lainnya") || lower.includes("ekstrakomptabel");
+  const containsLainnya = lower.includes("aset lainnya") || lower.includes("ekstrakomptabel") || lower.includes("aset lain-lain");
   // Pengecualian lebih dulu: label "Aset Lainnya"/"Ekstrakomptabel" TANPA awalan kode 01/02/03/05
   // (mis. "04 - Aset Lainnya") dipastikan KIB Lainnya — bukan KIB D (Jalan/Irigasi/Jaringan).
   const startsWithOtherKibCode = /^\s*0[1235]/.test(s);
@@ -413,7 +413,7 @@ export default function ArsipBKAD() {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Rekap Mutasi");
       const stamp = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `Laporan_Rekapitulasi_Mutasi_Ekstrakomptabel_${stamp}.xlsx`);
+      XLSX.writeFile(wb, `Laporan_Rekapitulasi_Mutasi_Aset_Lainnya_${stamp}.xlsx`);
       toast.success(`Excel berhasil diunduh (${filteredRekap.length} aset).`);
     } catch (err) {
       console.error(err);
@@ -512,7 +512,7 @@ export default function ArsipBKAD() {
       }
 
       const stamp = new Date().toISOString().slice(0, 10);
-      doc.save(`Laporan_Rekapitulasi_Mutasi_Ekstrakomptabel_${stamp}.pdf`);
+      doc.save(`Laporan_Rekapitulasi_Mutasi_Aset_Lainnya_${stamp}.pdf`);
       toast.success(`PDF Laporan Pimpinan berhasil diunduh (${filteredRekap.length} aset).`);
     } catch (err) {
       console.error(err);
@@ -544,7 +544,7 @@ export default function ArsipBKAD() {
             Arsip BKAD
           </h1>
           <p className="text-xs text-gray-500 mt-1">
-            Riwayat seluruh pengajuan rekonsiliasi yang telah Anda proses serta rekapitulasi aset yang sah termutasi ke Aset Lainnya (Ekstrakomptabel).
+            Riwayat seluruh pengajuan rekonsiliasi yang telah Anda proses serta rekapitulasi aset yang sah termutasi ke Aset Lainnya.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -583,7 +583,7 @@ export default function ArsipBKAD() {
           }`}
         >
           <ClipboardList className="h-4 w-4" />
-          Rekapitulasi Aset Termutasi (Ekstrakomptabel)
+          Rekapitulasi Aset Termutasi
         </button>
       </div>
 
@@ -681,7 +681,7 @@ export default function ArsipBKAD() {
                 Filter Laporan Rekapitulasi Mutasi
               </CardTitle>
               <CardDescription className="text-xs">
-                Filter aset yang telah sah direklasifikasi ke Aset Lainnya / Ekstrakomptabel sesuai rentang tanggal persetujuan BKAD.
+                Filter aset yang telah sah direklasifikasi ke Aset Lainnya sesuai rentang tanggal persetujuan BKAD.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -759,7 +759,7 @@ export default function ArsipBKAD() {
                 <div>
                   <CardTitle className="text-base flex items-center gap-2">
                     <CalendarDays className="h-4 w-4" />
-                    Rincian Aset Termutasi (Ekstrakomptabel)
+                    Rincian Aset Termutasi
                   </CardTitle>
                   <CardDescription className="text-xs mt-1">
                     {filteredRekap.length.toLocaleString("id-ID")} aset dari {rekapDocs.length} bundel persetujuan.

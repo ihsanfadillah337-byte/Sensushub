@@ -394,11 +394,11 @@ export default function DashboardAssetEdit() {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-              Kondisi Tercatat (Data SIMDA)
+              Kondisi Tercatat (Data Master Sistem)
               <span className="relative group">
                 <Info className="h-3.5 w-3.5 text-muted-foreground/60 cursor-help" />
                 <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-56 px-3 py-2 text-[11px] leading-relaxed text-popover-foreground bg-popover border border-border rounded-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                  Kondisi master hanya dapat diubah oleh Super Admin setelah proses rekonsiliasi disetujui bidang akuntansi.
+                  Kondisi master hanya dapat diubah oleh Super Admin setelah proses rekonsiliasi disetujui Staf Sub Bidang Inventarisasi dan Pelaporan.
                 </span>
               </span>
             </Label>
@@ -408,7 +408,7 @@ export default function DashboardAssetEdit() {
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground/70 leading-relaxed">
-              Kondisi master hanya dapat diubah oleh Super Admin setelah proses rekonsiliasi disetujui bidang akuntansi.
+              Kondisi master hanya dapat diubah oleh Super Admin setelah proses rekonsiliasi disetujui Staf Sub Bidang Inventarisasi dan Pelaporan.
             </p>
           </div>
           <div className="space-y-1.5">

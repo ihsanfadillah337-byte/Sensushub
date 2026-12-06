@@ -9,7 +9,7 @@ import type { AppRole } from "@/types/supabase";
 
 const ROLE_CONFIG: Record<AppRole, { label: string; className: string; icon: React.ComponentType<{ className?: string }> }> = {
   super_admin: {
-    label: "Admin",
+    label: "Pengurus Barang Pengguna",
     className: "bg-blue-50 text-blue-700",
     icon: Shield,
   },

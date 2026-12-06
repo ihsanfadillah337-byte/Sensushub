@@ -421,7 +421,7 @@ export default function ScanAsset() {
               </div>
               <div className="text-left flex-1">
                 <p className="text-sm font-semibold">Masuk Mode Audit Sensus</p>
-                <p className="text-xs opacity-80">Anda terdeteksi sebagai {operatorRole === 'super_admin' ? 'Admin' : 'Operator'}</p>
+                <p className="text-xs opacity-80">Anda terdeteksi sebagai {operatorRole === 'super_admin' ? 'Pengurus Barang Pengguna' : 'Operator'}</p>
               </div>
               <ChevronRight className="h-5 w-5 opacity-60" />
             </button>
@@ -504,7 +504,7 @@ export default function ScanAsset() {
                     {ACTUAL_CONDITIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <p className="text-[10px] text-muted-foreground">Kondisi ini hanya tercatat di tiket, bukan data master SIMDA.</p>
+                <p className="text-[10px] text-muted-foreground">Kondisi ini hanya tercatat di tiket, bukan data master sistem.</p>
               </div>
             </div>
             <div className="space-y-2">

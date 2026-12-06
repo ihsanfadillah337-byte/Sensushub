@@ -1,4 +1,4 @@
-import { LayoutDashboard, Package, Settings, LogOut, Scale, Users, FileSignature, FileCheck2, ShieldCheck, Archive } from "lucide-react";
+import { LayoutDashboard, Package, Settings, LogOut, Scale, FileSignature, FileCheck2, ShieldCheck, Archive } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,7 +33,6 @@ const menuItems: MenuItem[] = [
   { title: "Rekonsiliasi Aset", url: "/dashboard/rekonsiliasi", icon: Scale, roles: ["super_admin", "operator"] },
   { title: "Pengajuan Reklasifikasi", url: "/dashboard/pengajuan-surat", icon: FileSignature, roles: ["super_admin"] },
   { title: "Arsip BA & Surat Pernyataan", url: "/dashboard/finalisasi-rekon", icon: FileCheck2, roles: ["super_admin"] },
-  { title: "Manajemen Pengguna", url: "/dashboard/users", icon: Users, roles: ["super_admin"] },
   { title: "Pengaturan", url: "/dashboard/settings", icon: Settings, roles: ["super_admin"] },
 ];
 

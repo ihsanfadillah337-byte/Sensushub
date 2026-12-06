@@ -294,7 +294,7 @@ function ReprintDialog({ arc, onClose, tenantSettings }: { arc: ArchiveRow; onCl
           <p><strong>Jenis KIB:</strong> {arc.jenis_kib || "—"}</p>
           <p><strong>Jumlah Aset:</strong> {jumlahAsetDisplay} item</p>
           <p><strong>Total Nilai:</strong> Rp {totalNilaiDisplay.toLocaleString("id-ID")}</p>
-          <p><strong>Kepala Dinas:</strong> {ot.nama || "—"} (NIP. {ot.nip || "—"})</p>
+          <p><strong>Kepala Badan:</strong> {ot.nama || "—"} (NIP. {ot.nip || "—"})</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-border">
           <Button variant="outline" onClick={() => openDraft("BA")} disabled={previewing !== ""} className="gap-1.5">
