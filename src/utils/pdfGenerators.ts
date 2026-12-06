@@ -494,13 +494,21 @@ export async function generateBeritaAcaraPDF(input: DualPdfInput): Promise<Blob>
       Selaku Pengurus Barang Pengguna dan Pengurus Barang Pembantu pada ${dinasName} Kabupaten Bandung yang ditetapkan berdasarkan Keputusan Bupati Bandung Tanggal 31 Desember 2025 Nomor 000.2.5/KEP.809-BKAD/2025 tentang Penetapan Pengurus Barang Pengguna dan Pengurus Barang Pembantu di Lingkungan Pemerintah Kabupaten Bandung, telah melaksanakan penelitian/pemeriksaan fisik Barang Milik Daerah berupa peralatan dan mesin yang tercatat sebagai Barang Milik Daerah pada ${dinasName} Kabupaten Bandung.
     </div>
 
-    <div style="text-align: justify; text-indent: 1.27cm; margin-bottom: 25px; font-size: 12pt;">
+    <div id="ba-intro-paragraph" style="text-align: justify; text-indent: 1.27cm; margin-bottom: 0; font-size: 12pt;">
       Adapun hasil penelitian/pemeriksaan fisik terhadap peralatan dan mesin dimaksud adalah sebagai berikut:
     </div>
   `;
 
   document.body.appendChild(container);
-  const canvas = await html2canvas(container, { 
+
+  // Ukur posisi akhir paragraf pengantar dari DOM (CSS px → mm) agar jarak
+  // antara baris terakhir teks dengan garis atas tabel konsisten ~5 mm.
+  const introEl = container.querySelector<HTMLElement>("#ba-intro-paragraph");
+  const introBottomMm = introEl
+    ? (introEl.offsetTop + introEl.offsetHeight) * (25.4 / 96)
+    : 180;
+
+  const canvas = await html2canvas(container, {
     scale: 2,
     useCORS: true,
     logging: false
@@ -511,7 +519,8 @@ export async function generateBeritaAcaraPDF(input: DualPdfInput): Promise<Blob>
   doc.addImage(imgData, "JPEG", 0, 0, pageW, pageH);
 
   // ─── Tabel Aset & Paginasi Dinamis ───
-  let currentY = 185; // Estimasi posisi setelah teks pembuka (bisa dinamis bila perlu)
+  // Jarak 5 mm antara paragraf pengantar dan garis atas tabel.
+  let currentY = introBottomMm + 5;
   
   // Render Tabel
   const finalY = _baRenderUniversalTable(doc, currentY, input.assets);
