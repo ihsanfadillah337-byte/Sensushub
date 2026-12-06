@@ -136,7 +136,7 @@ function _baBuildUniversalRows(assets: any[]): { body: any[][]; total: number } 
       _baDash(_baRowGet(a, ["Nomor Mesin", "nomor_mesin", "mesin", "No Mesin"])),
       _baDash(_baRowGet(a, ["Nomor BPKB", "nomor_bpkb", "bpkb", "No BPKB"])),
       _baDash(_baRowGet(a, ["Bahan", "bahan"])),
-      _baDash(tglRaw), // Menggunakan tglRaw langsung (full date)
+      _baDash(_baExtractYear(tglRaw)), // Format 4 digit tahun (sama seperti SP)
       new Intl.NumberFormat("id-ID").format(harga),
     ];
   });
@@ -197,16 +197,10 @@ function _baRenderUniversalTable(doc: any, startY: number, assets: any[]): numbe
     headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: "bold", halign: "center", valign: "middle", fontSize: 8 },
     footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontSize: 8 },
     columnStyles: {
-      0: { halign: "center", cellWidth: 8 },
-      1: { cellWidth: 22 },
-      2: { cellWidth: 14, halign: "center" },
-      3: { cellWidth: 14, halign: "center" },
-      4: { cellWidth: 22 },
-      5: { cellWidth: 22 },
-      6: { cellWidth: 16 },
-      7: { cellWidth: 12 },
-      8: { cellWidth: 14, halign: "center" },
-      9: { halign: "right", cellWidth: 26 },
+      0: { halign: "center", cellWidth: 10 },
+      2: { halign: "center" },
+      8: { halign: "center" },
+      9: { halign: "right", cellWidth: 28 },
     },
     margin: { left: _baMargin, right: _baMargin, bottom: 20 },
   });
@@ -263,19 +257,10 @@ function _spRenderUniversalTable(doc: any, startY: number, assets: any[]): numbe
     },
     footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontSize: 8 },
     columnStyles: {
-      0: { halign: "center", cellWidth: 6 },
-      1: { cellWidth: 16 },
-      2: { cellWidth: 20 },
-      3: { cellWidth: 11, halign: "center" },
-      4: { cellWidth: 14 },
-      5: { cellWidth: 10 },
-      6: { cellWidth: 15 },
-      7: { cellWidth: 15 },
-      8: { cellWidth: 12 },
-      9: { cellWidth: 8 },
-      10: { cellWidth: 11, halign: "center" },
-      11: { cellWidth: 12 },
-      12: { halign: "right", cellWidth: 20 },
+      0: { halign: "center", cellWidth: 8 },
+      3: { halign: "center" },
+      10: { halign: "center" },
+      12: { halign: "right", cellWidth: 25 },
     },
     margin: { left: _baMargin, right: _baMargin, bottom: 20 },
     pageBreak: 'auto', // Memastikan paginasi dinamis
