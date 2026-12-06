@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Upload, ImagePlus, Save, Package, X, Loader2, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,9 @@ import { toast } from "sonner";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSmartLocation } from "@/lib/smartLocation";
+import { getNextNomorRegister } from "@/lib/registerNumber";
 import { buildAssetCode, buildCodePrefix, buildCodePreview, type CodeValueMap } from "@/lib/assetCode";
 import CascadingDropdown, { getTreeCodeValue, getTreeLabelChain } from "@/components/CascadingDropdown";
 import { CreatableCombobox } from "@/components/CreatableCombobox";
@@ -31,6 +32,8 @@ export default function DashboardAssetsNew() {
   const [kondisi, setKondisi] = useState("");
   const [tanggalPerolehan, setTanggalPerolehan] = useState("");
   const [nilaiAset, setNilaiAset] = useState("");
+  const [nomorRegister, setNomorRegister] = useState("");
+  const registerManualRef = useRef(false);
   const [quantity, setQuantity] = useState(1);
   const [customData, setCustomData] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,6 +48,20 @@ export default function DashboardAssetsNew() {
   const selectedKibItem = masterKib.find((k) => k.code === selectedKib);
   const kibLabel = selectedKibItem?.label || "";
   const customColumns = getColumnsForKib(kibLabel);
+
+  // Kumpulan aset existing untuk menghitung nomor register otomatis.
+  const { data: existingAssets = [] } = useQuery({
+    queryKey: ["assets-register-pool", companyId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("assets")
+        .select("id, kode_aset, custom_data")
+        .eq("company_id", companyId!);
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: !!companyId,
+  });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -155,17 +172,26 @@ export default function DashboardAssetsNew() {
         }
       }
 
+      // Nomor Register: pakai isian manual bila ada, selain itu lanjutkan urutan otomatis.
+      const registerGroup = prefixKode || namaAset.trim().toUpperCase().replace(/\s+/g, "-");
+      const manualRegisterNum = parseInt(nomorRegister.replace(/\D/g, ""), 10);
+      const baseRegisterNum =
+        !Number.isNaN(manualRegisterNum) && manualRegisterNum > 0
+          ? manualRegisterNum
+          : parseInt(getNextNomorRegister(registerGroup, existingAssets), 10) || 1;
+
       const payload = Array.from({ length: quantity }, (_, i) => {
         const kodeAset = prefixKode
           ? buildAssetCode(kibCodeConfig, codeValueMap, startNum + i)
           : `${namaAset.trim().toUpperCase().replace(/\s+/g, "-")}-${String(startNum + i).padStart(3, "0")}`;
+        const registerValue = String(baseRegisterNum + i).padStart(4, "0");
         return {
           company_id: companyId,
           nama_aset: namaAset.trim(),
           kategori: kibItem ? kibItem.label : "Lainnya",
           lokasi_ruangan: getSmartLocation(customDataJson as Record<string, unknown>, kodeDivisiLabel),
           kode_aset: kodeAset,
-          custom_data: customDataJson,
+          custom_data: { ...customDataJson, "Nomor Register": registerValue },
           image_url: imageUrl,
           kode_divisi: kodeDivisiLabel,
           kib: kibLabelFull,
@@ -203,6 +229,14 @@ export default function DashboardAssetsNew() {
     if (namaAset.trim()) return `${namaAset.trim().toUpperCase().replace(/\s+/g, "-")}-001`;
     return "—";
   }, [selectedDivisi, selectedKib, customData, customColumns, kibLabel, getCodeConfigForKib, namaAset]);
+
+  // Auto-isi Nomor Register saat kelompok kode aset terdeteksi (tetap bisa diubah manual).
+  useEffect(() => {
+    if (registerManualRef.current) return;
+    if (!selectedKib) return;
+    const groupKey = codePreview !== "—" ? codePreview : "";
+    setNomorRegister(getNextNomorRegister(groupKey, existingAssets));
+  }, [selectedKib, codePreview, existingAssets]);
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -279,6 +313,15 @@ export default function DashboardAssetsNew() {
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground">Nilai Aset / Harga</Label>
             <Input type="number" placeholder="0" value={nilaiAset} onChange={(e) => setNilaiAset(e.target.value)} onWheel={(e) => (e.target as HTMLInputElement).blur()} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-muted-foreground">Nomor Register</Label>
+            <Input
+              placeholder="Otomatis, cth: 0001"
+              value={nomorRegister}
+              onChange={(e) => { registerManualRef.current = true; setNomorRegister(e.target.value); }}
+            />
+            <p className="text-[11px] text-muted-foreground">Terisi otomatis berdasarkan kode aset. Dapat diubah manual.</p>
           </div>
         </div>
       </section>

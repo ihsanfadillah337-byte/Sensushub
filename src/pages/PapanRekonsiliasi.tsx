@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
 import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle, CheckCircle2, Wrench, Users, ClipboardCheck,
@@ -455,6 +456,11 @@ export default function PapanRekonsiliasi() {
         const nilaiAsetDisplay =
           cd["Nilai Aset"] ?? cd["Nilai Perolehan"] ?? asset.nilai_perolehan ?? asset.harga ?? nilaiAngka;
 
+        // Atribut tambahan untuk tabel PDF BA/SP (No. Reg, Tahun, rincian KIB 02).
+        const nomorRegister = getNomorRegister(asset);
+        const tahunPerolehan = getTahunPerolehan(asset);
+        const kib02 = getAtributKib02(asset);
+
         assetSnapshot.push({
           ...cd,
           id: item.assetId,
@@ -492,6 +498,14 @@ export default function PapanRekonsiliasi() {
           Keterangan: keterangan,
           keterangan,
           catatan: item.deskripsi || "",
+          no_register: nomorRegister,
+          "Nomor Register": nomorRegister,
+          nomor_register: nomorRegister,
+          tahun_perolehan: tahunPerolehan,
+          "Tahun Perolehan": tahunPerolehan,
+          no_rangka: kib02.noRangka,
+          no_mesin: kib02.noMesin,
+          no_bpkb: kib02.noBpkb,
           assetData: {
             ...cd,
             nama_barang: item.namaAset,
@@ -509,6 +523,13 @@ export default function PapanRekonsiliasi() {
             "Metode Perolehan": metodePerolehan,
             "Bidang Pengguna": bidangPengguna,
             Keterangan: keterangan,
+            no_register: nomorRegister,
+            "Nomor Register": nomorRegister,
+            tahun_perolehan: tahunPerolehan,
+            "Tahun Perolehan": tahunPerolehan,
+            no_rangka: kib02.noRangka,
+            no_mesin: kib02.noMesin,
+            no_bpkb: kib02.noBpkb,
           },
         });
       }

@@ -22,6 +22,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { getTahunPerolehan } from "@/lib/registerNumber";
 import { Database } from "@/integrations/supabase/types";
 
 type DocumentArchiveRow = Database["public"]["Tables"]["document_archives"]["Row"];
@@ -154,25 +155,6 @@ function getNilaiPerolehan(item: OtorisasiAset): number {
     safeNumber(item.assetData?.["Nilai Perolehan"]) ||
     0
   );
-}
-
-function getTahunPerolehan(item: OtorisasiAset): string {
-  const candidates: unknown[] = [
-    item.tahun_perolehan,
-    item["Tahun Perolehan"],
-    item.tanggal_perolehan,
-    item.assetData?.tahun_perolehan,
-    item.assetData?.["Tahun Perolehan"],
-    item.assetData?.tanggal_perolehan,
-  ];
-  for (const c of candidates) {
-    if (c === null || c === undefined) continue;
-    const s = String(c).trim();
-    if (!s) continue;
-    const y = s.match(/\b(19|20)\d{2}\b/);
-    return y ? y[0] : s;
-  }
-  return "—";
 }
 
 function getAsalKib(doc: DocumentArchiveRow, item: OtorisasiAset): string {

@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Json } from "@/integrations/supabase/types";
 import { getSmartLocation } from "@/lib/smartLocation";
+import { getNomorRegister, getNextNomorRegister } from "@/lib/registerNumber";
 import { buildAssetCode, buildCodePrefix, type CodeValueMap } from "@/lib/assetCode";
 import CascadingDropdown, { getTreeCodeValue, getTreeLabelChain } from "@/components/CascadingDropdown";
 import { CreatableCombobox } from "@/components/CreatableCombobox";
@@ -39,6 +40,7 @@ export default function DashboardAssetEdit() {
   const [kondisi, setKondisi] = useState("");
   const [tanggalPerolehan, setTanggalPerolehan] = useState("");
   const [nilaiAset, setNilaiAset] = useState("");
+  const [nomorRegister, setNomorRegister] = useState("");
 
   // Custom & media
   const [customData, setCustomData] = useState<Record<string, string>>({});
@@ -64,6 +66,20 @@ export default function DashboardAssetEdit() {
       return data;
     },
     enabled: !!id,
+  });
+
+  // Kumpulan aset existing (selain aset ini) untuk menghitung nomor register otomatis.
+  const { data: existingAssets = [] } = useQuery({
+    queryKey: ["assets-register-pool", companyId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("assets")
+        .select("id, kode_aset, custom_data")
+        .eq("company_id", companyId!);
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: !!companyId,
   });
 
   // Pre-fill form when data loads
@@ -92,6 +108,8 @@ export default function DashboardAssetEdit() {
       setKondisi(String(cd["Kondisi"] || "") || "");
       setTanggalPerolehan(String(cd["Tanggal Perolehan"] || "") || "");
       setNilaiAset(cd["Nilai Aset"] !== undefined && cd["Nilai Aset"] !== null ? String(cd["Nilai Aset"]) : "");
+      const regExisting = getNomorRegister(asset);
+      setNomorRegister(regExisting === "-" ? "" : regExisting);
 
       // Map all custom_data values
       const mapped: Record<string, string> = {};
@@ -231,6 +249,13 @@ export default function DashboardAssetEdit() {
            }
         }
       }
+
+      // Nomor Register: pakai isian manual bila ada, selain itu hitung otomatis
+      // (mengecualikan aset ini sendiri dari kumpulan existing).
+      const otherAssets = existingAssets.filter((a) => a.id !== id);
+      const registerValue =
+        nomorRegister.trim() || getNextNomorRegister(finalKodeAset || asset?.kode_aset || "", otherAssets);
+      customDataJson["Nomor Register"] = registerValue;
 
       const { error } = await supabase
         .from("assets")
@@ -381,6 +406,15 @@ export default function DashboardAssetEdit() {
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground">Nilai Aset / Harga</Label>
             <Input type="number" placeholder="0" value={nilaiAset} onChange={(e) => setNilaiAset(e.target.value)} onWheel={(e) => (e.target as HTMLInputElement).blur()} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-muted-foreground">Nomor Register</Label>
+            <Input
+              placeholder="Otomatis, cth: 0001"
+              value={nomorRegister}
+              onChange={(e) => setNomorRegister(e.target.value)}
+            />
+            <p className="text-[11px] text-muted-foreground">Nomor urut register aset. Dapat diubah manual.</p>
           </div>
         </div>
       </section>

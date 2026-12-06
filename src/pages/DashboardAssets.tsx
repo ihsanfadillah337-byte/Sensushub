@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { getKondisi, getKondisiStyle } from "@/lib/kondisi";
+import { getNomorRegister } from "@/lib/registerNumber";
 import { getSmartLocation } from "@/lib/smartLocation";
 import { Plus, Eye, Trash2, Pencil, Package, Printer, Loader2, Search, X, FileSpreadsheet, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -396,6 +397,7 @@ export default function DashboardAssets() {
                     />
                   </TableHead>
                   <TableHead className="text-gray-700">Kode Aset</TableHead>
+                  <TableHead className="text-gray-700 hidden md:table-cell">No. Reg</TableHead>
                   <TableHead className="text-gray-700">Nama Aset</TableHead>
                   <TableHead className="text-gray-700 hidden sm:table-cell">Kategori</TableHead>
                   <TableHead className="text-gray-700 hidden md:table-cell">Kondisi</TableHead>
@@ -408,6 +410,9 @@ export default function DashboardAssets() {
                   <TableRow key={asset.id} data-state={selectedIds.has(asset.id) ? "selected" : undefined}>
                     <TableCell><Checkbox checked={selectedIds.has(asset.id)} onCheckedChange={() => toggleOne(asset.id)} /></TableCell>
                     <TableCell className="font-mono text-[13px] font-medium text-gray-800 max-w-[100px] truncate">{asset.kode_aset}</TableCell>
+                    <TableCell className="hidden md:table-cell font-mono text-[12px] text-gray-600">
+                      {getNomorRegister(asset)}
+                    </TableCell>
                     <TableCell className="text-[13px] text-gray-800 max-w-[160px] sm:max-w-none">
                       <div className="flex items-center gap-1.5 truncate">
                         <span className="truncate">{asset.nama_aset}</span>

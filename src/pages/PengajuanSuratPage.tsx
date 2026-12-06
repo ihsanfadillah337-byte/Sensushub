@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
 import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import { _psNumber, generateBeritaAcaraPDF, generateSuratPernyataanPDF, type DualPdfInput } from "@/utils/pdfGenerators";
 import {
   FileSignature, Plus, ArrowLeft, ArrowRight, Check, Trash2,
@@ -609,6 +610,10 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
     const bidangPengguna = _cdGet(["Bidang Pengguna", "bidang_pengguna", "Pengguna", "Bidang", "Unit Pengguna", "Unit Kerja"]);
     const keterangan = _cdGet(["Keterangan", "keterangan", "Catatan", "catatan", "Deskripsi", "deskripsi"]);
     const kondisiAkhir = _apKondisi(asset);
+    // Atribut tambahan untuk tabel PDF BA/SP (No. Reg, Tahun, rincian KIB 02).
+    const nomorRegister = getNomorRegister(asset);
+    const tahunPerolehan = getTahunPerolehan(asset);
+    const kib02 = getAtributKib02(asset);
     return {
       ...cd,
       id: asset.id,
@@ -644,6 +649,14 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
       bidang_pengguna: bidangPengguna,
       Keterangan: keterangan,
       keterangan,
+      no_register: nomorRegister,
+      "Nomor Register": nomorRegister,
+      nomor_register: nomorRegister,
+      tahun_perolehan: tahunPerolehan,
+      "Tahun Perolehan": tahunPerolehan,
+      no_rangka: kib02.noRangka,
+      no_mesin: kib02.noMesin,
+      no_bpkb: kib02.noBpkb,
       assetData: {
         ...cd,
         nama_barang: asset.nama_aset,
@@ -661,6 +674,13 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
         "Metode Perolehan": metodePerolehan,
         "Bidang Pengguna": bidangPengguna,
         Keterangan: keterangan,
+        no_register: nomorRegister,
+        "Nomor Register": nomorRegister,
+        tahun_perolehan: tahunPerolehan,
+        "Tahun Perolehan": tahunPerolehan,
+        no_rangka: kib02.noRangka,
+        no_mesin: kib02.noMesin,
+        no_bpkb: kib02.noBpkb,
       },
     };
   };
