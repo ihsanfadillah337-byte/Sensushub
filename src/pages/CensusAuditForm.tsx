@@ -187,6 +187,16 @@ export default function CensusAuditForm() {
       }
     }
 
+    // Skenario 3 — Syarat Foto: pengajuan kondisi Rusak Berat wajib melampirkan
+    // minimal 1 foto kondisi fisik aset sebagai bukti lapangan.
+    const butuhFoto =
+      kondisi === "Rusak Berat" ||
+      rekomendasiAuditor === "Pengajuan Perubahan Kondisi (Rusak Berat)";
+    if (butuhFoto && capturedPhotos.length === 0) {
+      toast.error("Penolakan Syarat Foto: Pengajuan kondisi Rusak Berat wajib melampirkan minimal 1 foto kondisi fisik aset.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {

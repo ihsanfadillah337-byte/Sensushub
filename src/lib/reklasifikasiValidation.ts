@@ -160,3 +160,167 @@ export async function cekDuplikasiReklasifikasi(
     return { isDuplicate: false, reason: "" };
   }
 }
+
+// ─── Skenario 3: Validasi Kelengkapan Dokumen & Bukti Foto Fisik ─────────────
+
+export interface KelengkapanError {
+  assetId: string;
+  namaAset: string;
+  reason: string;
+}
+
+export interface KelengkapanResult {
+  valid: boolean;
+  errors: KelengkapanError[];
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Ambil nilai string pertama yang tidak kosong dari daftar key pada suatu objek. */
+function pickString(obj: unknown, keys: string[]): string {
+  if (!isRecord(obj)) return "";
+  for (const k of keys) {
+    const v = obj[k];
+    if (v === null || v === undefined) continue;
+    const s = String(v).trim();
+    if (s) return s;
+  }
+  return "";
+}
+
+/**
+ * Cari foto bukti dari satu baris snapshot aset.
+ * Sumber (prioritas): foto_url di snapshot → assetData → custom_data (rekon_foto_bukti / foto_url / image_url).
+ * Tidak mem-fetch database di sini (untuk performa batch); pemanggil bisa lewatkan
+ * data audit/report yang sudah termuat di dalam snapshot.
+ */
+function fotoDariSnapshot(item: unknown): string {
+  if (!isRecord(item)) return "";
+  const topKeys = [
+    "foto_url", "fotoUrl", "image_url", "imageUrl",
+    "rekon_foto_bukti", "foto_perbaikan_url",
+  ];
+  const direct = pickString(item, topKeys);
+  if (direct) return direct;
+
+  const ad = item.assetData;
+  if (isRecord(ad)) {
+    const fromAd = pickString(ad, topKeys);
+    if (fromAd) return fromAd;
+  }
+
+  const cd = item.custom_data;
+  if (isRecord(cd)) {
+    const fromCd = pickString(cd, topKeys);
+    if (fromCd) return fromCd;
+  }
+  return "";
+}
+
+/**
+ * Validasi kelengkapan dokumen & bukti foto fisik untuk SELURUH baris aset terpilih.
+ * Tidak berhenti di error pertama — seluruh baris diperiksa sekaligus agar operator
+ * tahu daftar lengkap aset yang belum memenuhi syarat.
+ *
+ * Saat ini mensyaratkan setiap baris memiliki `foto_url` (dari snapshot, assetData,
+ * atau custom_data). Bila `companyId` diberikan, juga akan memeriksa tabel
+ * `asset_audits` dan `asset_reports` sebagai sumber fallback.
+ */
+export async function validasiKelengkapanDokumenDanFoto(
+  items: unknown[],
+  companyId?: string | null,
+): Promise<KelengkapanResult> {
+  const errors: KelengkapanError[] = [];
+
+  // 1. Periksa dari snapshot lebih dulu (cepat, tanpa query DB).
+  const rows = Array.isArray(items) ? items : [];
+  const needDbFallback: { item: Record<string, unknown>; assetId: string; namaAset: string; kodeAset: string }[] = [];
+
+  for (const entry of rows) {
+    if (!isRecord(entry)) continue;
+    const assetId = String(entry.id ?? entry.asset_id ?? entry.assetId ?? "").trim();
+    const namaAset = String(entry.nama_aset ?? entry.nama_barang ?? entry["Nama Aset"] ?? entry["Nama Barang"] ?? "—").trim() || "—";
+    const kodeAset = String(entry.kode_aset ?? entry.kode_barang ?? entry["Kode Aset"] ?? entry["Kode Barang"] ?? "").trim();
+
+    const foto = fotoDariSnapshot(entry);
+    if (foto) continue;
+
+    if (companyId && (assetId || kodeAset)) {
+      needDbFallback.push({ item: entry, assetId, namaAset, kodeAset });
+    } else {
+      errors.push({
+        assetId: assetId || kodeAset || "—",
+        namaAset,
+        reason: "Tidak ada foto bukti kondisi fisik terlampir pada snapshot.",
+      });
+    }
+  }
+
+  // 2. Fallback ke DB (asset_audits / asset_reports) untuk baris yang fotonya
+  //    tidak ditemukan di snapshot.
+  if (needDbFallback.length > 0 && companyId) {
+    const idList = needDbFallback.map((r) => r.assetId).filter((v) => !!v);
+    const kodeList = needDbFallback.map((r) => r.kodeAset).filter((v) => !!v);
+
+    type FotoHit = { url: string; source: "audit" | "report" };
+    const byId = new Map<string, FotoHit>();
+    const byKode = new Map<string, FotoHit>();
+
+    try {
+      if (idList.length > 0 || kodeList.length > 0) {
+        const idQuery = idList.length > 0
+          ? supabase.from("assets").select("id, kode_aset, asset_audits(foto_url, created_at), asset_reports(image_url, created_at)").in("id", idList)
+          : null;
+        const kodeQuery = kodeList.length > 0
+          ? supabase.from("assets").select("id, kode_aset, asset_audits(foto_url, created_at), asset_reports(image_url, created_at)").in("kode_aset", kodeList)
+          : null;
+
+        const results = await Promise.all([idQuery, kodeQuery].filter(Boolean) as any[]);
+
+        for (const res of results) {
+          const rows2 = (res as any)?.data || [];
+          for (const row of rows2) {
+            const audits = (row.asset_audits || []) as any[];
+            const reports = (row.asset_reports || []) as any[];
+            const latestAudit = audits
+              .filter((a) => a.foto_url)
+              .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+            const latestReport = reports
+              .filter((r) => r.image_url)
+              .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+
+            let hit: FotoHit | undefined;
+            if (latestAudit && (!latestReport || new Date(latestAudit.created_at) >= new Date(latestReport.created_at))) {
+              hit = { url: latestAudit.foto_url, source: "audit" };
+            } else if (latestReport) {
+              hit = { url: latestReport.image_url, source: "report" };
+            } else if (latestAudit) {
+              hit = { url: latestAudit.foto_url, source: "audit" };
+            }
+            if (!hit) continue;
+            if (row.id) byId.set(String(row.id), hit);
+            if (row.kode_aset) byKode.set(String(row.kode_aset), hit);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("[validasiKelengkapanDokumenDanFoto] DB fallback error:", e);
+    }
+
+    for (const r of needDbFallback) {
+      const hit = (r.assetId && byId.get(r.assetId)) || (r.kodeAset && byKode.get(r.kodeAset));
+      if (!hit) {
+        errors.push({
+          assetId: r.assetId || r.kodeAset || "—",
+          namaAset: r.namaAset,
+          reason: "Belum melampirkan foto bukti kondisi fisik aset (wajib untuk pengajuan reklasifikasi).",
+        });
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+

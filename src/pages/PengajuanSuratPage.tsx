@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
-import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { cekDuplikasiReklasifikasi, validasiKelengkapanDokumenDanFoto } from "@/lib/reklasifikasiValidation";
 import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import { _psNumber, generateBeritaAcaraPDF, generateSuratPernyataanPDF, type DualPdfInput } from "@/utils/pdfGenerators";
 import {
@@ -496,7 +496,7 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
       if (!companyId) return [];
       const { data, error } = await supabase
         .from("assets")
-        .select("id, kode_aset, nama_aset, kib, custom_data")
+        .select("id, kode_aset, nama_aset, kib, custom_data, asset_audits(kondisi, foto_url, created_at), asset_reports(image_url, created_at)")
         .eq("company_id", companyId);
       if (error) throw error;
       return data || [];
@@ -609,7 +609,30 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
     const metodePerolehan = _cdGet(["Metode Perolehan", "metode_perolehan", "Cara Perolehan", "Perolehan", "Sumber Perolehan"]);
     const bidangPengguna = _cdGet(["Bidang Pengguna", "bidang_pengguna", "Pengguna", "Bidang", "Unit Pengguna", "Unit Kerja"]);
     const keterangan = _cdGet(["Keterangan", "keterangan", "Catatan", "catatan", "Deskripsi", "deskripsi"]);
-    const kondisiAkhir = _apKondisi(asset);
+    const masterKondisi = _apKondisi(asset);
+
+    // Prioritaskan kondisi temuan aktual dari asset_audits terbaru (mis. "Rusak Berat")
+    // dibanding nilai "Baik" yang tertinggal di master custom_data.
+    const audits = Array.isArray(asset.asset_audits) ? (asset.asset_audits as any[]) : [];
+    const latestAudit = audits
+      .filter((a) => a?.kondisi)
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0];
+    const auditKondisi = String(latestAudit?.kondisi || "").trim();
+    const kondisiAkhir =
+      auditKondisi && auditKondisi !== "Baik" && auditKondisi !== "—"
+        ? auditKondisi
+        : masterKondisi;
+
+    // Foto bukti: audit terbaru → report terbaru → custom_data.
+    const reports = Array.isArray(asset.asset_reports) ? (asset.asset_reports as any[]) : [];
+    const latestAuditFoto = audits
+      .filter((a) => a?.foto_url)
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0];
+    const latestReportFoto = reports
+      .filter((r) => r?.image_url)
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0];
+    const fotoUrl =
+      String(latestAuditFoto?.foto_url || latestReportFoto?.image_url || cd.foto_url || cd.image_url || "").trim() || undefined;
     // Atribut tambahan untuk tabel PDF BA/SP (No. Reg, Tahun, rincian KIB 02).
     const nomorRegister = getNomorRegister(asset);
     const tahunPerolehan = getTahunPerolehan(asset);
@@ -649,6 +672,8 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
       bidang_pengguna: bidangPengguna,
       Keterangan: keterangan,
       keterangan,
+      foto_url: fotoUrl,
+      fotoUrl,
       no_register: nomorRegister,
       "Nomor Register": nomorRegister,
       nomor_register: nomorRegister,
@@ -674,6 +699,8 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
         "Metode Perolehan": metodePerolehan,
         "Bidang Pengguna": bidangPengguna,
         Keterangan: keterangan,
+        foto_url: fotoUrl,
+        fotoUrl,
         no_register: nomorRegister,
         "Nomor Register": nomorRegister,
         tahun_perolehan: tahunPerolehan,
@@ -794,6 +821,26 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
 
       // Build payload snapshot full aset terpilih
       const assetSnapshotFull = selectedAssets.map((a: any) => _buildAssetSnapshot(a));
+
+      // Skenario 3 — Validasi kelengkapan dokumen & bukti foto fisik (seluruh baris).
+      const kelengkapan = await validasiKelengkapanDokumenDanFoto(assetSnapshotFull, companyId);
+      if (!kelengkapan.valid) {
+        const rincian = kelengkapan.errors
+          .slice(0, 5)
+          .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
+          .join("\n");
+        const more = kelengkapan.errors.length > 5 ? `\n...dan ${kelengkapan.errors.length - 5} aset lainnya.` : "";
+        toast.error(`${kelengkapan.errors.length} aset belum memenuhi syarat foto:\n${rincian}${more}`, { duration: 7000 });
+        return;
+      }
+
+      // Validasi kelengkapan metadata otorisasi sebelum generate PDF.
+      if (!nomorSurat.trim()) { toast.error("Nomor Surat wajib diisi sebelum menerbitkan Berita Acara."); return; }
+      if (!namaKadis.trim()) { toast.error("Nama Kepala Dinas wajib diisi."); return; }
+      if (!nipKadis.trim()) { toast.error("NIP Kepala Dinas wajib diisi."); return; }
+      if (!jabatanKadis.trim()) { toast.error("Jabatan Kepala Dinas wajib diisi."); return; }
+      const anggotaValid = timPemeriksa.filter((t) => (t.nama || "").trim()).length;
+      if (anggotaValid === 0) { toast.error("Minimal 1 anggota Tim Pemeriksa dengan nama terisi wajib dilampirkan."); return; }
 
       // 1. Generate kedua dokumen PDF di background (Blob)
       const pdfInput: DualPdfInput = { ...buildDualPdfInput(), assets: assetSnapshotFull };

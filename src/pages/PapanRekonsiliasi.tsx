@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
-import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { cekDuplikasiReklasifikasi, validasiKelengkapanDokumenDanFoto } from "@/lib/reklasifikasiValidation";
 import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import * as XLSX from "xlsx";
 import {
@@ -378,6 +378,20 @@ export default function PapanRekonsiliasi() {
       }
     }
 
+    // Skenario 3 — Validasi kelengkapan dokumen & bukti foto fisik.
+    // Periksa SELURUH aset sekaligus (tidak berhenti di error pertama) agar
+    // operator tahu daftar lengkap aset yang belum memenuhi syarat.
+    const kelengkapan = await validasiKelengkapanDokumenDanFoto(draftPengajuanItems, companyId);
+    if (!kelengkapan.valid) {
+      const rincian = kelengkapan.errors
+        .slice(0, 5)
+        .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
+        .join("\n");
+      const more = kelengkapan.errors.length > 5 ? `\n...dan ${kelengkapan.errors.length - 5} aset lainnya.` : "";
+      toast.error(`${kelengkapan.errors.length} aset belum memenuhi syarat foto:\n${rincian}${more}`, { duration: 7000 });
+      return;
+    }
+
     setIsBatching(true);
     try {
       const ids = draftPengajuanItems.map((item) => item.assetId);
@@ -452,7 +466,14 @@ export default function PapanRekonsiliasi() {
         const keterangan =
           (item.deskripsi && String(item.deskripsi).trim() !== "" ? String(item.deskripsi) : "") ||
           _cdGet(["Keterangan", "keterangan", "Catatan", "catatan"]);
-        const kondisiAkhir = masterKondisi || item.kondisi || "-";
+        // Prioritaskan kondisi temuan aktual (item.kondisi, mis. "Rusak Berat")
+        // dibanding nilai "Baik" yang tertinggal di master custom_data.
+        const itemKondisi = String(item.kondisi || "").trim();
+        const kondisiAkhir =
+          itemKondisi && itemKondisi !== "Baik" && itemKondisi !== "—"
+            ? itemKondisi
+            : masterKondisi || item.kondisi || "-";
+        const fotoUrl = String(item.fotoUrl || cd.foto_url || cd.image_url || "").trim() || undefined;
         const nilaiAsetDisplay =
           cd["Nilai Aset"] ?? cd["Nilai Perolehan"] ?? asset.nilai_perolehan ?? asset.harga ?? nilaiAngka;
 
@@ -498,6 +519,8 @@ export default function PapanRekonsiliasi() {
           Keterangan: keterangan,
           keterangan,
           catatan: item.deskripsi || "",
+          foto_url: fotoUrl,
+          fotoUrl,
           no_register: nomorRegister,
           "Nomor Register": nomorRegister,
           nomor_register: nomorRegister,
@@ -523,6 +546,8 @@ export default function PapanRekonsiliasi() {
             "Metode Perolehan": metodePerolehan,
             "Bidang Pengguna": bidangPengguna,
             Keterangan: keterangan,
+            foto_url: fotoUrl,
+            fotoUrl,
             no_register: nomorRegister,
             "Nomor Register": nomorRegister,
             tahun_perolehan: tahunPerolehan,
