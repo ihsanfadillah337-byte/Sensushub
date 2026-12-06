@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { cekDuplikasiReklasifikasi, cekMasaManfaatAset } from "@/lib/reklasifikasiValidation";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -225,6 +225,19 @@ export default function DashboardReports() {
         const dupCheck = await cekDuplikasiReklasifikasi(resolveReport.asset_id, companyId, "entry");
         if (dupCheck.isDuplicate) {
           toast.error(dupCheck.reason);
+          return;
+        }
+
+        // Skenario 4 — Validasi Masa Manfaat (Permendagri 47/2021): batalkan bila
+        // aset masih memiliki sisa masa manfaat.
+        const { data: assetRow } = await supabase
+          .from("assets")
+          .select("id, nama_aset, kode_aset, custom_data")
+          .eq("id", resolveReport.asset_id)
+          .maybeSingle();
+        const masa = cekMasaManfaatAset(assetRow ?? { id: resolveReport.asset_id });
+        if (!masa.valid) {
+          toast.error(masa.reason || "Aset masih memiliki sisa masa manfaat.");
           return;
         }
       }

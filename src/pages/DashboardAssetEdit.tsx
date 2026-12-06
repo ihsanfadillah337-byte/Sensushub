@@ -40,6 +40,7 @@ export default function DashboardAssetEdit() {
   const [kondisi, setKondisi] = useState("");
   const [tanggalPerolehan, setTanggalPerolehan] = useState("");
   const [nilaiAset, setNilaiAset] = useState("");
+  const [masaManfaat, setMasaManfaat] = useState("");
   const [nomorRegister, setNomorRegister] = useState("");
 
   // Custom & media
@@ -110,6 +111,11 @@ export default function DashboardAssetEdit() {
       setNilaiAset(cd["Nilai Aset"] !== undefined && cd["Nilai Aset"] !== null ? String(cd["Nilai Aset"]) : "");
       const regExisting = getNomorRegister(asset);
       setNomorRegister(regExisting === "-" ? "" : regExisting);
+
+      // Pre-fill Masa Manfaat (fallback alias "Umur Ekonomis" / "masa_manfaat").
+      const mm =
+        cd["Masa Manfaat"] ?? cd["Umur Ekonomis"] ?? cd["masa_manfaat"] ?? cd["umur_ekonomis"];
+      setMasaManfaat(mm !== null && mm !== undefined && String(mm).trim() !== "" ? String(mm) : "");
 
       // Map all custom_data values
       const mapped: Record<string, string> = {};
@@ -203,6 +209,12 @@ export default function DashboardAssetEdit() {
       if (kondisi) customDataJson["Kondisi"] = kondisi;
       if (tanggalPerolehan) customDataJson["Tanggal Perolehan"] = tanggalPerolehan;
       if (nilaiAset) customDataJson["Nilai Aset"] = Math.round(Number(String(nilaiAset).replace(/[^0-9.-]+/g, "")));
+      // Masa Manfaat (tahun): perbarui bila diisi angka > 0. Bila dikosongkan,
+      // key tidak disertakan sehingga otomatis terhapus dari custom_data.
+      const masaManfaatNum = Math.round(Number(String(masaManfaat).replace(/[^0-9.-]+/g, "")));
+      if (masaManfaat.trim() !== "" && Number.isFinite(masaManfaatNum) && masaManfaatNum > 0) {
+        customDataJson["Masa Manfaat"] = masaManfaatNum;
+      }
 
 
 
@@ -406,6 +418,18 @@ export default function DashboardAssetEdit() {
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground">Nilai Aset / Harga</Label>
             <Input type="number" placeholder="0" value={nilaiAset} onChange={(e) => setNilaiAset(e.target.value)} onWheel={(e) => (e.target as HTMLInputElement).blur()} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-muted-foreground">Masa Manfaat (Tahun)</Label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="Opsional, cth: 4"
+              value={masaManfaat}
+              onChange={(e) => setMasaManfaat(e.target.value)}
+              onWheel={(e) => (e.target as HTMLInputElement).blur()}
+            />
+            <p className="text-[11px] text-muted-foreground">Kosongkan untuk menghapus data masa manfaat.</p>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground">Nomor Register</Label>

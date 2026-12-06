@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCustomColumns } from "@/contexts/CustomColumnsContext";
-import { cekDuplikasiReklasifikasi, validasiKelengkapanDokumenDanFoto } from "@/lib/reklasifikasiValidation";
+import { cekDuplikasiReklasifikasi, validasiKelengkapanDokumenDanFoto, validasiMasaManfaatBatch } from "@/lib/reklasifikasiValidation";
 import { getNomorRegister, getTahunPerolehan, getAtributKib02 } from "@/lib/registerNumber";
 import { _psNumber, generateBeritaAcaraPDF, generateSuratPernyataanPDF, type DualPdfInput } from "@/utils/pdfGenerators";
 import {
@@ -637,6 +637,13 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
     const nomorRegister = getNomorRegister(asset);
     const tahunPerolehan = getTahunPerolehan(asset);
     const kib02 = getAtributKib02(asset);
+    // Masa Manfaat (tahun) — dibawa ke snapshot/data_otorisasi untuk validasi & audit.
+    const masaManfaatVal =
+      cd["Masa Manfaat"] ?? cd["Umur Ekonomis"] ?? cd["masa_manfaat"] ?? cd["umur_ekonomis"];
+    const masaManfaatSnapshot =
+      masaManfaatVal !== null && masaManfaatVal !== undefined && String(masaManfaatVal).trim() !== ""
+        ? masaManfaatVal
+        : undefined;
     return {
       ...cd,
       id: asset.id,
@@ -682,6 +689,9 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
       no_rangka: kib02.noRangka,
       no_mesin: kib02.noMesin,
       no_bpkb: kib02.noBpkb,
+      ...(masaManfaatSnapshot !== undefined
+        ? { "Masa Manfaat": masaManfaatSnapshot, masa_manfaat: masaManfaatSnapshot }
+        : {}),
       assetData: {
         ...cd,
         nama_barang: asset.nama_aset,
@@ -708,6 +718,9 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
         no_rangka: kib02.noRangka,
         no_mesin: kib02.noMesin,
         no_bpkb: kib02.noBpkb,
+        ...(masaManfaatSnapshot !== undefined
+          ? { "Masa Manfaat": masaManfaatSnapshot, masa_manfaat: masaManfaatSnapshot }
+          : {}),
       },
     };
   };
@@ -841,6 +854,19 @@ function WizardDialog({ open, onClose, tenantSettings }: { open: boolean; onClos
       if (!jabatanKadis.trim()) { toast.error("Jabatan Kepala Dinas wajib diisi."); return; }
       const anggotaValid = timPemeriksa.filter((t) => (t.nama || "").trim()).length;
       if (anggotaValid === 0) { toast.error("Minimal 1 anggota Tim Pemeriksa dengan nama terisi wajib dilampirkan."); return; }
+
+      // Skenario 4 — Validasi Masa Manfaat (Permendagri 47/2021) sebelum generate PDF.
+      // Seluruh baris diperiksa sekaligus; tolak bundel bila masih ada sisa masa manfaat.
+      const masaBatch = validasiMasaManfaatBatch(assetSnapshotFull);
+      if (!masaBatch.valid) {
+        const rincian = masaBatch.errors
+          .slice(0, 5)
+          .map((e, i) => `${i + 1}. ${e.namaAset} (${e.assetId}) — ${e.reason}`)
+          .join("\n");
+        const more = masaBatch.errors.length > 5 ? `\n...dan ${masaBatch.errors.length - 5} aset lainnya.` : "";
+        toast.error(`${masaBatch.errors.length} aset masih memiliki sisa masa manfaat:\n${rincian}${more}`, { duration: 8000 });
+        return;
+      }
 
       // 1. Generate kedua dokumen PDF di background (Blob)
       const pdfInput: DualPdfInput = { ...buildDualPdfInput(), assets: assetSnapshotFull };

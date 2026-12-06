@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getKondisi, getKondisiStyle } from "@/lib/kondisi";
 import { getSmartLocation } from "@/lib/smartLocation";
-import { cekDuplikasiReklasifikasi } from "@/lib/reklasifikasiValidation";
+import { cekDuplikasiReklasifikasi, cekMasaManfaatAset } from "@/lib/reklasifikasiValidation";
 import {
   ClipboardCheck, ArrowLeft, MapPin, Tag, Building2, Camera,
   Loader2, PackageX, CheckCircle2, MapPinned, AlertTriangle, PartyPopper
@@ -195,6 +195,16 @@ export default function CensusAuditForm() {
     if (butuhFoto && capturedPhotos.length === 0) {
       toast.error("Penolakan Syarat Foto: Pengajuan kondisi Rusak Berat wajib melampirkan minimal 1 foto kondisi fisik aset.");
       return;
+    }
+
+    // Skenario 4 — Validasi Masa Manfaat (Permendagri 47/2021): aset yang masih
+    // memiliki sisa masa manfaat belum dapat diusulkan reklasifikasi ke Aset Lainnya.
+    if (butuhFoto) {
+      const masa = cekMasaManfaatAset(asset);
+      if (!masa.valid) {
+        toast.error(masa.reason || "Aset masih memiliki sisa masa manfaat.");
+        return;
+      }
     }
 
     setSubmitting(true);

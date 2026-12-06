@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getTahunPerolehan } from "@/lib/registerNumber";
 
 export interface DuplikasiResult {
   isDuplicate: boolean;
@@ -319,6 +320,155 @@ export async function validasiKelengkapanDokumenDanFoto(
         });
       }
     }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// ─── Skenario 4: Validasi Masa Manfaat (Permendagri 47/2021) ─────────────────
+// Aset hanya boleh direklasifikasi ke "04 - Aset Lainnya" bila masa manfaatnya
+// sudah habis (sisa masa manfaat <= 0). Selama masih bersisa, aset tidak boleh
+// diusulkan rubah kondisi.
+
+const MASA_MANFAAT_KEYS = ["Masa Manfaat", "Umur Ekonomis", "masa_manfaat", "umur_ekonomis"];
+
+/** Kumpulkan "kantong" data yang mungkin memuat atribut aset (assetData → custom_data → objek). */
+function collectDataSources(input: unknown): Record<string, unknown>[] {
+  const sources: Record<string, unknown>[] = [];
+  if (!isRecord(input)) return sources;
+  const ad = input.assetData;
+  if (isRecord(ad)) {
+    if (isRecord(ad.custom_data)) sources.push(ad.custom_data);
+    sources.push(ad);
+  }
+  if (isRecord(input.custom_data)) sources.push(input.custom_data);
+  sources.push(input);
+  return sources;
+}
+
+/** Baca Masa Manfaat (tahun) sebagai angka bulat > 0. Mengembalikan 0 bila tidak ada. */
+function readMasaManfaat(input: unknown): number {
+  const sources = collectDataSources(input);
+  for (const key of MASA_MANFAAT_KEYS) {
+    for (const src of sources) {
+      const v = src[key];
+      if (v === null || v === undefined) continue;
+      const m = String(v).match(/\d+/);
+      if (!m) continue;
+      const n = parseInt(m[0], 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return 0;
+}
+
+/** Nama aset dari berbagai konvensi (top-level maupun assetData). */
+function namaAsetOf(input: unknown): string {
+  if (!isRecord(input)) return "aset";
+  const direct = input.nama_aset ?? input.nama_barang ?? input["Nama Aset"] ?? input["Nama Barang"];
+  if (direct && String(direct).trim()) return String(direct).trim();
+  const ad = input.assetData;
+  if (isRecord(ad)) {
+    const fromAd = ad.nama_aset ?? ad.nama_barang ?? ad["Nama Aset"] ?? ad["Nama Barang"];
+    if (fromAd && String(fromAd).trim()) return String(fromAd).trim();
+  }
+  return "aset";
+}
+
+/** Kode aset dari berbagai konvensi (top-level maupun assetData). */
+function kodeAsetOf(input: unknown): string {
+  if (!isRecord(input)) return "";
+  const direct = input.kode_aset ?? input.kode_barang ?? input["Kode Aset"] ?? input["Kode Barang"];
+  if (direct && String(direct).trim()) return String(direct).trim();
+  const ad = input.assetData;
+  if (isRecord(ad)) {
+    const fromAd = ad.kode_aset ?? ad.kode_barang ?? ad["Kode Aset"] ?? ad["Kode Barang"];
+    if (fromAd && String(fromAd).trim()) return String(fromAd).trim();
+  }
+  return "";
+}
+
+export interface MasaManfaatResult {
+  valid: boolean;
+  sisaMasaManfaat?: number;
+  tahunPerolehan?: number;
+  masaManfaat?: number;
+  reason?: string;
+}
+
+/**
+ * Cek apakah aset masih memiliki sisa masa manfaat.
+ *  - Tahun perolehan dibaca via `getTahunPerolehan` (ekstraksi 4 digit, tanpa `created_at`).
+ *  - Masa manfaat dibaca dari `custom_data` dengan fallback alias "Umur Ekonomis" / "masa_manfaat" / "umur_ekonomis".
+ *
+ * Bila salah satu tidak terisi → `{ valid: true }` (aset lama tanpa data tetap lolos).
+ * Bila keduanya terisi dan sisa masa manfaat masih > 0 → `{ valid: false, ... , reason }`.
+ */
+export function cekMasaManfaatAset(assetOrCustomData: unknown): MasaManfaatResult {
+  const tahunStr = getTahunPerolehan(assetOrCustomData);
+  const tahunPerolehan = /^\d{4}$/.test(tahunStr) ? parseInt(tahunStr, 10) : NaN;
+  const masaManfaat = readMasaManfaat(assetOrCustomData);
+
+  // Tanpa salah satu data → tidak dapat dihitung, izinkan lolos.
+  if (!Number.isFinite(tahunPerolehan) || masaManfaat <= 0) {
+    return { valid: true };
+  }
+
+  const tahunHabis = tahunPerolehan + masaManfaat;
+  const sisaMasaManfaat = tahunHabis - new Date().getFullYear();
+
+  if (sisaMasaManfaat > 0) {
+    const nama = namaAsetOf(assetOrCustomData);
+    const kode = kodeAsetOf(assetOrCustomData);
+    const label = kode ? `${nama} (${kode})` : nama;
+    return {
+      valid: false,
+      sisaMasaManfaat,
+      tahunPerolehan,
+      masaManfaat,
+      reason:
+        `Penolakan Masa Manfaat: Aset ${label} masih memiliki sisa masa manfaat ` +
+        `${sisaMasaManfaat} tahun (perolehan ${tahunPerolehan}, masa manfaat ${masaManfaat} tahun, ` +
+        `habis ${tahunHabis}) sehingga belum dapat direklasifikasi ke Aset Lainnya.`,
+    };
+  }
+
+  return { valid: true, sisaMasaManfaat, tahunPerolehan, masaManfaat };
+}
+
+export interface MasaManfaatError {
+  assetId: string;
+  namaAset: string;
+  reason: string;
+}
+
+export interface MasaManfaatBatchResult {
+  valid: boolean;
+  errors: MasaManfaatError[];
+}
+
+/**
+ * Validasi masa manfaat untuk SELURUH baris terpilih sekaligus.
+ * Tidak berhenti di error pertama — seluruh baris diperiksa agar operator tahu
+ * daftar lengkap aset yang masih memiliki sisa masa manfaat.
+ */
+export function validasiMasaManfaatBatch(items: unknown[]): MasaManfaatBatchResult {
+  const errors: MasaManfaatError[] = [];
+  const rows = Array.isArray(items) ? items : [];
+
+  for (const entry of rows) {
+    if (!isRecord(entry)) continue;
+    const res = cekMasaManfaatAset(entry);
+    if (res.valid) continue;
+
+    const assetId = String(
+      entry.id ?? entry.asset_id ?? entry.assetId ?? kodeAsetOf(entry),
+    ).trim() || "—";
+    errors.push({
+      assetId,
+      namaAset: namaAsetOf(entry),
+      reason: res.reason || "Aset masih memiliki sisa masa manfaat.",
+    });
   }
 
   return { valid: errors.length === 0, errors };
